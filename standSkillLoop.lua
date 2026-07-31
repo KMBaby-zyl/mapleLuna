@@ -1,5 +1,5 @@
 -- ===== 配置 =====
-local ATTACK_INTERVAL = 3.2       -- 每隔多少秒点一次技能
+local ATTACK_INTERVAL = 5       -- 每隔多少秒点一次技能
 local ATTACKS_PER_TURN = 5        -- 点多少次技能后切换方向
 
 local ATTACK_KEY = "r"            -- 技能键
