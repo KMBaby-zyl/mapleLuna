@@ -2,13 +2,16 @@
 local ATTACK_KEY = "q"              -- 攻击键
 local BUFF_KEY = "r"                -- buff 键
 local REFRESH_INTERVAL = 3          -- 每隔多少秒松开再按住，避免被打断后不继续攻击
-local REFRESH_RELEASE_HOLD = 0.03   -- 松开后等待多久再重新按住（秒）
-local BUFF_INTERVAL = 10            -- 每隔多少秒使用一次 buff
+local REFRESH_RELEASE_HOLD = 0.1   -- 松开后等待多久再重新按住（秒）
+local BUFF_INTERVAL = 15            -- 每隔多少秒使用一次 buff
+local BUFF_ATTACK_RESUME_DELAY = 0.2 -- 使用 R 后等待多久重新按住 Q（秒）
 
 -- ===== 状态 =====
 local running = false
+local usingBuff = false
 local refreshTimer = nil
 local buffTimer = nil
+local buffResumeTimer = nil
 
 -- ===== 按键辅助 =====
 local function pressKey(key)
@@ -29,6 +32,11 @@ local function stopTimer()
         buffTimer:stop()
         buffTimer = nil
     end
+
+    if buffResumeTimer then
+        buffResumeTimer:stop()
+        buffResumeTimer = nil
+    end
 end
 
 local function holdAttack()
@@ -47,20 +55,30 @@ end
 
 -- ===== 站桩攻击 =====
 local function refreshAttackHold()
-    if not running then return end
+    if not running or usingBuff then return end
 
     releaseAttack()
     hs.timer.usleep(math.floor(REFRESH_RELEASE_HOLD * 1000000))
 
-    if running then
+    if running and not usingBuff then
         holdAttack()
     end
 end
 
 local function useBuff()
-    if not running then return end
+    if not running or usingBuff then return end
 
+    usingBuff = true
+    releaseAttack()
     tapBuff()
+
+    buffResumeTimer = hs.timer.doAfter(BUFF_ATTACK_RESUME_DELAY, function()
+        buffResumeTimer = nil
+        if not running then return end
+
+        usingBuff = false
+        holdAttack()
+    end)
 end
 
 -- ===== 启动 / 停止 =====
@@ -69,7 +87,7 @@ local function start()
 
     print("archer-stand-attack started")
     running = true
-    holdAttack()
+    useBuff()
     refreshTimer = hs.timer.doEvery(REFRESH_INTERVAL, refreshAttackHold)
     buffTimer = hs.timer.doEvery(BUFF_INTERVAL, useBuff)
 end
@@ -77,6 +95,7 @@ end
 local function stop()
     print("archer-stand-attack end")
     running = false
+    usingBuff = false
     stopTimer()
     releaseAttack()
     releaseKey(BUFF_KEY)
