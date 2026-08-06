@@ -11,6 +11,7 @@ local R_ATTACK_END_DELAY = 0.5      -- 停止攻击后等待攻击后摇结束�
 local JUMPS_PER_DIRECTION = 4       -- 每个方向跳跃次数
 local JUMP_INTERVAL = 0.5           -- 两次跳跃之间的间隔（秒）
 local KEY_HOLD = 0.05               -- 点按按键时按住的时长（秒）
+local ATTACK_START_DELAY = 0.1      -- 下跳松开方向键后，等待游戏识别再攻击（秒）
 
 local ATTACK_KEY = "q"
 local R_KEY = "r"
@@ -108,7 +109,12 @@ local function jumpInDirection(directionKey, done)
 end
 
 local function startDownJumps()
-    jumpInDirection(DOWN_KEY, startAttack)
+    jumpInDirection(DOWN_KEY, function()
+        -- 不能在松开下方向键的同一时刻攻击，否则游戏可能仍判定为按住下。
+        actionTimer = hs.timer.doAfter(ATTACK_START_DELAY, function()
+            if running then startAttack() end
+        end)
+    end)
 end
 
 local function startUpJumps()
