@@ -4,11 +4,12 @@ local R_KEY = "r"                  -- R 技能键
 local W_KEY = "w"                  -- W 技能键
 local REFRESH_INTERVAL = 3         -- 定期重按攻击键，避免受击后停止攻击
 local REFRESH_RELEASE_HOLD = 0.1   -- 松开后等待多久再重新按住（秒）
-local R_INTERVAL = 10              -- R 技能使用间隔（秒）
+local R_INTERVAL = 20              -- R 技能使用间隔（秒）
 local R_ATTACK_END_DELAY = 0.5     -- 停止攻击后等待攻击后摇结束（秒）
-local W_ENABLED = false             -- 是否使用 W；不需要时改为 false
-local W_INTERVAL = 100             -- W 技能使用间隔（秒）
-local KEY_HOLD = 0.03              -- 技能按键按住时长（秒）
+local W_ENABLED = true              -- 是否使用 W；不需要时改为 false
+local W_INTERVAL = 11               -- W 技能使用间隔（秒）
+local W_HOLD_DURATION = 1           -- W 按住时长（秒）
+local R_HOLD_DURATION = 1           -- R 按住时长（秒）
 
 -- ===== 状态 =====
 local running = false
@@ -16,7 +17,9 @@ local usingR = false
 local refreshTimer = nil
 local rTimer = nil
 local rDelayTimer = nil
+local rReleaseTimer = nil
 local wTimer = nil
+local wReleaseTimer = nil
 
 -- ===== 按键辅助 =====
 local function pressKey(key)
@@ -25,12 +28,6 @@ end
 
 local function releaseKey(key)
     hs.eventtap.event.newKeyEvent({}, key, false):post()
-end
-
-local function clickKey(key)
-    pressKey(key)
-    hs.timer.usleep(math.floor(KEY_HOLD * 1000000))
-    releaseKey(key)
 end
 
 local function holdAttack()
@@ -45,7 +42,9 @@ local function stopTimers()
     if refreshTimer then refreshTimer:stop(); refreshTimer = nil end
     if rTimer then rTimer:stop(); rTimer = nil end
     if rDelayTimer then rDelayTimer:stop(); rDelayTimer = nil end
+    if rReleaseTimer then rReleaseTimer:stop(); rReleaseTimer = nil end
     if wTimer then wTimer:stop(); wTimer = nil end
+    if wReleaseTimer then wReleaseTimer:stop(); wReleaseTimer = nil end
 end
 
 local function releaseAllKeys()
@@ -77,17 +76,26 @@ local function useR()
         rDelayTimer = nil
         if not running then return end
 
-        clickKey(R_KEY)
-        usingR = false
+        pressKey(R_KEY)
+        rReleaseTimer = hs.timer.doAfter(R_HOLD_DURATION, function()
+            rReleaseTimer = nil
+            releaseKey(R_KEY)
+            usingR = false
 
-        if running then holdAttack() end
+            if running then holdAttack() end
+        end)
     end)
 end
 
--- W 不需要等待攻击后摇，直接在攻击过程中使用
+-- W 不需要等待攻击后摇，直接在攻击过程中按住 1 秒
 local function useW()
-    if not running or not W_ENABLED then return end
-    clickKey(W_KEY)
+    if not running or not W_ENABLED or wReleaseTimer then return end
+
+    pressKey(W_KEY)
+    wReleaseTimer = hs.timer.doAfter(W_HOLD_DURATION, function()
+        wReleaseTimer = nil
+        releaseKey(W_KEY)
+    end)
 end
 
 -- ===== 启动 / 停止 =====

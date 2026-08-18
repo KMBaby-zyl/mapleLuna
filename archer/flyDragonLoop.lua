@@ -1,0 +1,178 @@
+-- 飞龙挂机：
+-- 原地攻击 60 秒 -> 定时左右移动 -> 点按反方向键回头 -> 继续攻击
+
+-- ===== 配置 =====
+local ATTACK_KEY = "q"               -- 攻击键
+local BUFF_KEY = "r"                 -- buff 键
+local LEFT_KEY = "left"
+local RIGHT_KEY = "right"
+local MOVE_RIGHT_FIRST = true         -- true: 右 2.5 秒再左 3 秒；false: 左 2.5 秒再右 3 秒
+local ATTACK_DURATION = 60           -- 每轮原地攻击时长（秒）
+local FIRST_MOVE_DURATION = 2.5      -- 第一段移动时长（秒）
+local SECOND_MOVE_DURATION = 3       -- 第二段移动时长（秒）
+local TURN_KEY_HOLD = 0.05           -- 点按方向键回头的按住时长（秒）
+local ATTACK_RESUME_DELAY = 0.1      -- 回头后等待多久继续攻击（秒）
+local REFRESH_INTERVAL = 3           -- 定期重按攻击键，避免受击后停止攻击
+local REFRESH_RELEASE_HOLD = 0.1     -- 松开后等待多久重新按住（秒）
+local BUFF_INTERVAL = 15             -- buff 使用间隔（秒）
+local BUFF_ATTACK_RESUME_DELAY = 0.2 -- 使用 buff 后等待多久继续攻击（秒）
+
+-- ===== 状态 =====
+local running = false
+local moving = false
+local usingBuff = false
+local refreshTimer = nil
+local buffTimer = nil
+local movementTimer = nil
+local buffResumeTimer = nil
+
+-- ===== 按键辅助 =====
+local function pressKey(key)
+    hs.eventtap.event.newKeyEvent({}, key, true):post()
+end
+
+local function releaseKey(key)
+    hs.eventtap.event.newKeyEvent({}, key, false):post()
+end
+
+local function clickKey(key)
+    pressKey(key)
+    hs.timer.usleep(math.floor(TURN_KEY_HOLD * 1000000))
+    releaseKey(key)
+end
+
+local function releaseAllKeys()
+    releaseKey(ATTACK_KEY)
+    releaseKey(BUFF_KEY)
+    releaseKey(LEFT_KEY)
+    releaseKey(RIGHT_KEY)
+end
+
+local function stopTimers()
+    if refreshTimer then refreshTimer:stop(); refreshTimer = nil end
+    if buffTimer then buffTimer:stop(); buffTimer = nil end
+    if movementTimer then movementTimer:stop(); movementTimer = nil end
+    if buffResumeTimer then buffResumeTimer:stop(); buffResumeTimer = nil end
+end
+
+-- ===== 站立攻击 =====
+local function holdAttack()
+    if running and not moving and not usingBuff then
+        pressKey(ATTACK_KEY)
+    end
+end
+
+local function refreshAttackHold()
+    if not running or moving or usingBuff then return end
+
+    releaseKey(ATTACK_KEY)
+    hs.timer.usleep(math.floor(REFRESH_RELEASE_HOLD * 1000000))
+    holdAttack()
+end
+
+local function useBuff()
+    if not running or moving or usingBuff then return end
+
+    usingBuff = true
+    releaseKey(ATTACK_KEY)
+    clickKey(BUFF_KEY)
+
+    buffResumeTimer = hs.timer.doAfter(BUFF_ATTACK_RESUME_DELAY, function()
+        buffResumeTimer = nil
+        if not running then return end
+
+        usingBuff = false
+        holdAttack()
+    end)
+end
+
+-- ===== 定时移动 =====
+local startAttackCycle
+
+local function startMovement()
+    if not running then return end
+
+    local firstMoveKey = MOVE_RIGHT_FIRST and RIGHT_KEY or LEFT_KEY
+    local secondMoveKey = MOVE_RIGHT_FIRST and LEFT_KEY or RIGHT_KEY
+
+    moving = true
+    usingBuff = false
+    if buffResumeTimer then
+        buffResumeTimer:stop()
+        buffResumeTimer = nil
+    end
+
+    releaseKey(ATTACK_KEY)
+    releaseKey(LEFT_KEY)
+    releaseKey(RIGHT_KEY)
+    pressKey(firstMoveKey)
+
+    movementTimer = hs.timer.doAfter(FIRST_MOVE_DURATION, function()
+        movementTimer = nil
+        if not running then return end
+
+        releaseKey(firstMoveKey)
+        pressKey(secondMoveKey)
+
+        movementTimer = hs.timer.doAfter(SECOND_MOVE_DURATION, function()
+            movementTimer = nil
+            if not running then return end
+
+            releaseKey(secondMoveKey)
+            clickKey(firstMoveKey)
+
+            movementTimer = hs.timer.doAfter(ATTACK_RESUME_DELAY, function()
+                movementTimer = nil
+                if not running then return end
+
+                moving = false
+                startAttackCycle()
+            end)
+        end)
+    end)
+end
+
+startAttackCycle = function()
+    if not running then return end
+
+    moving = false
+    releaseKey(LEFT_KEY)
+    releaseKey(RIGHT_KEY)
+    holdAttack()
+
+    movementTimer = hs.timer.doAfter(ATTACK_DURATION, function()
+        movementTimer = nil
+        startMovement()
+    end)
+end
+
+-- ===== 启动 / 停止 =====
+local function start()
+    if running then return end
+
+    print("archer-fly-dragon-loop started")
+    running = true
+    startAttackCycle()
+    useBuff()
+    refreshTimer = hs.timer.doEvery(REFRESH_INTERVAL, refreshAttackHold)
+    buffTimer = hs.timer.doEvery(BUFF_INTERVAL, useBuff)
+end
+
+local function stop()
+    print("archer-fly-dragon-loop end")
+    running = false
+    moving = false
+    usingBuff = false
+    stopTimers()
+    releaseAllKeys()
+end
+
+hs.hotkey.bind({}, "-", function()
+    if running then stop() else start() end
+end)
+
+-- 防止崩溃残留按键（兜底）
+hs.shutdownCallback = function()
+    stopTimers()
+    releaseAllKeys()
+end

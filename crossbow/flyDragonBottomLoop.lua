@@ -1,23 +1,23 @@
 -- 飞龙地图底部循环挂机：
--- 原地攻击 -> 按住上并跳跃 -> 按住下并跳跃 -> 循环
+-- 原地攻击 -> 左走 2 秒 -> 攻击 5 秒 -> 右走 3 秒 -> 按左回头 -> 循环
 
 -- ===== 配置 =====
 local ATTACK_DURATION = 60          -- 每轮原地输出时长（秒）
 local ATTACK_REFRESH_INTERVAL = 3   -- 定期重按攻击键，避免受击后停止攻击
 local ATTACK_REFRESH_DELAY = 0.1    -- 松开攻击键后多久重新按住（秒）
-local ATTACK_END_DELAY = 1          -- 攻击结束后等待多久再开始向上跳（秒）
 local R_INTERVAL = 15               -- R 技能使用间隔（秒）
 local R_ATTACK_END_DELAY = 0.5      -- 停止攻击后等待攻击后摇结束（秒）
-local JUMPS_PER_DIRECTION = 4       -- 每个方向跳跃次数
-local JUMP_INTERVAL = 0.5           -- 两次跳跃之间的间隔（秒）
-local KEY_HOLD = 0.05               -- 点按按键时按住的时长（秒）
-local ATTACK_START_DELAY = 0.1      -- 下跳松开方向键后，等待游戏识别再攻击（秒）
+local LEFT_MOVE_DURATION = 2        -- 向左移动时长（秒）
+local MIDDLE_ATTACK_DURATION = 5    -- 两段移动之间的攻击时长（秒）
+local RIGHT_MOVE_DURATION = 3       -- 向右移动时长（秒）
+local TURN_LEFT_DURATION = 0.3      -- 点按左键回头的时长（秒）
+local ATTACK_START_DELAY = 0.1      -- 回头后等待多久继续攻击（秒）
+local KEY_HOLD = 0.05               -- 点按技能键时按住的时长（秒）
 
 local ATTACK_KEY = "q"
 local R_KEY = "r"
-local JUMP_KEY = "space"
-local UP_KEY = "up"
-local DOWN_KEY = "down"
+local LEFT_KEY = "left"
+local RIGHT_KEY = "right"
 
 -- ===== 状态 =====
 local running = false
@@ -72,54 +72,11 @@ end
 local function releaseAllKeys()
     releaseKey(ATTACK_KEY)
     releaseKey(R_KEY)
-    releaseKey(JUMP_KEY)
-    releaseKey(UP_KEY)
-    releaseKey(DOWN_KEY)
+    releaseKey(LEFT_KEY)
+    releaseKey(RIGHT_KEY)
 end
 
 local startAttack
-
--- ===== 方向跳跃 =====
-local function jumpInDirection(directionKey, done)
-    if not running then return end
-
-    releaseKey(UP_KEY)
-    releaseKey(DOWN_KEY)
-    pressKey(directionKey)
-
-    local jumpCount = 0
-
-    local function jumpOnce()
-        if not running then return end
-
-        jumpCount = jumpCount + 1
-        clickKey(JUMP_KEY)
-
-        if jumpCount < JUMPS_PER_DIRECTION then
-            actionTimer = hs.timer.doAfter(JUMP_INTERVAL, jumpOnce)
-        else
-            actionTimer = hs.timer.doAfter(JUMP_INTERVAL, function()
-                releaseKey(directionKey)
-                if running then done() end
-            end)
-        end
-    end
-
-    jumpOnce()
-end
-
-local function startDownJumps()
-    jumpInDirection(DOWN_KEY, function()
-        -- 不能在松开下方向键的同一时刻攻击，否则游戏可能仍判定为按住下。
-        actionTimer = hs.timer.doAfter(ATTACK_START_DELAY, function()
-            if running then startAttack() end
-        end)
-    end)
-end
-
-local function startUpJumps()
-    jumpInDirection(UP_KEY, startDownJumps)
-end
 
 -- ===== R 技能 =====
 -- 先松开 Q，等待攻击后摇结束，再使用 R 并重新按住 Q
@@ -145,16 +102,7 @@ local function useR()
     end)
 end
 
--- ===== 原地输出 =====
-startAttack = function()
-    if not running then return end
-
-    attacking = true
-    usingR = false
-    releaseKey(UP_KEY)
-    releaseKey(DOWN_KEY)
-    pressKey(ATTACK_KEY)
-
+local function startAttackRefresh()
     attackRefreshTimer = hs.timer.doEvery(ATTACK_REFRESH_INTERVAL, function()
         if not running or not attacking or usingR then return end
 
@@ -165,6 +113,74 @@ startAttack = function()
             pressKey(ATTACK_KEY)
         end
     end)
+end
+
+-- ===== 移动循环 =====
+local function startRightMove()
+    if not running then return end
+
+    attacking = false
+    releaseKey(ATTACK_KEY)
+    releaseKey(LEFT_KEY)
+    pressKey(RIGHT_KEY)
+
+    actionTimer = hs.timer.doAfter(RIGHT_MOVE_DURATION, function()
+        if not running then return end
+
+        releaseKey(RIGHT_KEY)
+        pressKey(LEFT_KEY)
+
+        actionTimer = hs.timer.doAfter(TURN_LEFT_DURATION, function()
+            releaseKey(LEFT_KEY)
+            if not running then return end
+
+            actionTimer = hs.timer.doAfter(ATTACK_START_DELAY, function()
+                if running then startAttack() end
+            end)
+        end)
+    end)
+end
+
+local function startMiddleAttack()
+    if not running then return end
+
+    attacking = true
+    usingR = false
+    pressKey(ATTACK_KEY)
+    startAttackRefresh()
+
+    actionTimer = hs.timer.doAfter(MIDDLE_ATTACK_DURATION, function()
+        attacking = false
+        stopAttackTimers()
+        releaseKey(ATTACK_KEY)
+        if running then startRightMove() end
+    end)
+end
+
+local function startLeftMove()
+    if not running then return end
+
+    attacking = false
+    releaseKey(ATTACK_KEY)
+    releaseKey(RIGHT_KEY)
+    pressKey(LEFT_KEY)
+
+    actionTimer = hs.timer.doAfter(LEFT_MOVE_DURATION, function()
+        releaseKey(LEFT_KEY)
+        if running then startMiddleAttack() end
+    end)
+end
+
+-- ===== 原地输出 =====
+startAttack = function()
+    if not running then return end
+
+    attacking = true
+    usingR = false
+    releaseKey(LEFT_KEY)
+    releaseKey(RIGHT_KEY)
+    pressKey(ATTACK_KEY)
+    startAttackRefresh()
 
     -- 每轮输出开始时先使用一次 R，之后按间隔重复使用
     useR()
@@ -175,10 +191,7 @@ startAttack = function()
         usingR = false
         stopAttackTimers()
         releaseKey(ATTACK_KEY)
-
-        actionTimer = hs.timer.doAfter(ATTACK_END_DELAY, function()
-            if running then startUpJumps() end
-        end)
+        if running then startLeftMove() end
     end)
 end
 
