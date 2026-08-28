@@ -1,14 +1,15 @@
 -- 飞龙挂机：
--- 原地攻击 60 秒 -> 定时左右移动 -> 点按反方向键回头 -> 继续攻击
+-- 原地攻击 60 秒 -> 移动 -> 站立攻击 6 秒 -> 返回原位 -> 回头继续攻击
 
 -- ===== 配置 =====
 local ATTACK_KEY = "q"               -- 攻击键
 local BUFF_KEY = "r"                 -- buff 键
 local LEFT_KEY = "left"
 local RIGHT_KEY = "right"
-local MOVE_RIGHT_FIRST = true         -- true: 右 2.5 秒再左 3 秒；false: 左 2.5 秒再右 3 秒
+local MOVE_RIGHT_FIRST = true         -- true: 先向右移动；false: 先向左移动
 local ATTACK_DURATION = 60           -- 每轮原地攻击时长（秒）
 local FIRST_MOVE_DURATION = 2.5      -- 第一段移动时长（秒）
+local REMOTE_ATTACK_DURATION = 6     -- 移动后站立攻击时长（秒）
 local SECOND_MOVE_DURATION = 3       -- 第二段移动时长（秒）
 local TURN_KEY_HOLD = 0.05           -- 点按方向键回头的按住时长（秒）
 local ATTACK_RESUME_DELAY = 0.1      -- 回头后等待多久继续攻击（秒）
@@ -112,21 +113,29 @@ local function startMovement()
         if not running then return end
 
         releaseKey(firstMoveKey)
-        pressKey(secondMoveKey)
+        pressKey(ATTACK_KEY)
 
-        movementTimer = hs.timer.doAfter(SECOND_MOVE_DURATION, function()
+        movementTimer = hs.timer.doAfter(REMOTE_ATTACK_DURATION, function()
             movementTimer = nil
             if not running then return end
 
-            releaseKey(secondMoveKey)
-            clickKey(firstMoveKey)
+            releaseKey(ATTACK_KEY)
+            pressKey(secondMoveKey)
 
-            movementTimer = hs.timer.doAfter(ATTACK_RESUME_DELAY, function()
+            movementTimer = hs.timer.doAfter(SECOND_MOVE_DURATION, function()
                 movementTimer = nil
                 if not running then return end
 
-                moving = false
-                startAttackCycle()
+                releaseKey(secondMoveKey)
+                clickKey(firstMoveKey)
+
+                movementTimer = hs.timer.doAfter(ATTACK_RESUME_DELAY, function()
+                    movementTimer = nil
+                    if not running then return end
+
+                    moving = false
+                    startAttackCycle()
+                end)
             end)
         end)
     end)
