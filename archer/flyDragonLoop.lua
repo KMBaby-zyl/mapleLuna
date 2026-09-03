@@ -13,8 +13,8 @@ local REMOTE_ATTACK_DURATION = 6     -- 移动后站立攻击时长（秒）
 local SECOND_MOVE_DURATION = 3       -- 第二段移动时长（秒）
 local TURN_KEY_HOLD = 0.05           -- 点按方向键回头的按住时长（秒）
 local ATTACK_RESUME_DELAY = 0.1      -- 回头后等待多久继续攻击（秒）
-local REFRESH_INTERVAL = 3           -- 定期重按攻击键，避免受击后停止攻击
-local REFRESH_RELEASE_HOLD = 0.1     -- 松开后等待多久重新按住（秒）
+local ATTACK_INTERVAL = 0.2         -- 连续点击 Q 的间隔（秒）
+local KEY_HOLD_DURATION = 0.1       -- 每次点按攻击键的按住时长（秒）
 local BUFF_INTERVAL = 15             -- buff 使用间隔（秒）
 local BUFF_ATTACK_RESUME_DELAY = 0.2 -- 使用 buff 后等待多久继续攻击（秒）
 
@@ -22,7 +22,7 @@ local BUFF_ATTACK_RESUME_DELAY = 0.2 -- 使用 buff 后等待多久继续攻击�
 local running = false
 local moving = false
 local usingBuff = false
-local refreshTimer = nil
+local attackTimer = nil
 local buffTimer = nil
 local movementTimer = nil
 local buffResumeTimer = nil
@@ -42,6 +42,12 @@ local function clickKey(key)
     releaseKey(key)
 end
 
+local function clickAttack()
+    pressKey(ATTACK_KEY)
+    hs.timer.usleep(math.floor(KEY_HOLD_DURATION * 1000000))
+    releaseKey(ATTACK_KEY)
+end
+
 local function releaseAllKeys()
     releaseKey(ATTACK_KEY)
     releaseKey(BUFF_KEY)
@@ -49,33 +55,40 @@ local function releaseAllKeys()
     releaseKey(RIGHT_KEY)
 end
 
+local startAttackClicks
+
+local function stopAttackClicks()
+    if attackTimer then
+        attackTimer:stop()
+        attackTimer = nil
+    end
+    releaseKey(ATTACK_KEY)
+end
+
+startAttackClicks = function()
+    if not running or usingBuff then return end
+
+    clickAttack()
+    attackTimer = hs.timer.doAfter(ATTACK_INTERVAL, function()
+        attackTimer = nil
+        if not running or usingBuff then return end
+        startAttackClicks()
+    end)
+end
+
 local function stopTimers()
-    if refreshTimer then refreshTimer:stop(); refreshTimer = nil end
+    stopAttackClicks()
     if buffTimer then buffTimer:stop(); buffTimer = nil end
     if movementTimer then movementTimer:stop(); movementTimer = nil end
     if buffResumeTimer then buffResumeTimer:stop(); buffResumeTimer = nil end
 end
 
 -- ===== 站立攻击 =====
-local function holdAttack()
-    if running and not moving and not usingBuff then
-        pressKey(ATTACK_KEY)
-    end
-end
-
-local function refreshAttackHold()
-    if not running or moving or usingBuff then return end
-
-    releaseKey(ATTACK_KEY)
-    hs.timer.usleep(math.floor(REFRESH_RELEASE_HOLD * 1000000))
-    holdAttack()
-end
-
 local function useBuff()
     if not running or moving or usingBuff then return end
 
     usingBuff = true
-    releaseKey(ATTACK_KEY)
+    stopAttackClicks()
     clickKey(BUFF_KEY)
 
     buffResumeTimer = hs.timer.doAfter(BUFF_ATTACK_RESUME_DELAY, function()
@@ -83,7 +96,7 @@ local function useBuff()
         if not running then return end
 
         usingBuff = false
-        holdAttack()
+        startAttackClicks()
     end)
 end
 
@@ -103,7 +116,7 @@ local function startMovement()
         buffResumeTimer = nil
     end
 
-    releaseKey(ATTACK_KEY)
+    stopAttackClicks()
     releaseKey(LEFT_KEY)
     releaseKey(RIGHT_KEY)
     pressKey(firstMoveKey)
@@ -113,13 +126,13 @@ local function startMovement()
         if not running then return end
 
         releaseKey(firstMoveKey)
-        pressKey(ATTACK_KEY)
+        startAttackClicks()
 
         movementTimer = hs.timer.doAfter(REMOTE_ATTACK_DURATION, function()
             movementTimer = nil
             if not running then return end
 
-            releaseKey(ATTACK_KEY)
+            stopAttackClicks()
             pressKey(secondMoveKey)
 
             movementTimer = hs.timer.doAfter(SECOND_MOVE_DURATION, function()
@@ -147,7 +160,7 @@ startAttackCycle = function()
     moving = false
     releaseKey(LEFT_KEY)
     releaseKey(RIGHT_KEY)
-    holdAttack()
+    startAttackClicks()
 
     movementTimer = hs.timer.doAfter(ATTACK_DURATION, function()
         movementTimer = nil
@@ -163,7 +176,6 @@ local function start()
     running = true
     startAttackCycle()
     useBuff()
-    refreshTimer = hs.timer.doEvery(REFRESH_INTERVAL, refreshAttackHold)
     buffTimer = hs.timer.doEvery(BUFF_INTERVAL, useBuff)
 end
 
@@ -185,3 +197,4 @@ hs.shutdownCallback = function()
     stopTimers()
     releaseAllKeys()
 end
+q

@@ -1,6 +1,6 @@
 -- Generic stationary farming:
--- Hold Q to attack. Every minute, move left for 2 seconds,
--- then right for 2 seconds to return before resuming the attack.
+-- Continuously tap Q to attack.
+-- Every 90 seconds, move left then right to return before resuming.
 
 -- ===== Configuration =====
 local ATTACK_KEY = "q"
@@ -12,6 +12,8 @@ local RIGHT_MOVE_DURATION = 2
 local LEFT_MOVE_DURATION = 2
 local ATTACK_END_DELAY = 1
 local ATTACK_RESUME_DELAY = 0.1
+local ATTACK_INTERVAL = 0.15
+local KEY_HOLD_DURATION = 0.05
 local TURN_KEY_HOLD = 0.05
 
 -- ===== State =====
@@ -19,6 +21,7 @@ local running = false
 local moving = false
 local moveIntervalTimer = nil
 local movementTimer = nil
+local attackTimer = nil
 
 -- ===== Key helpers =====
 local function pressKey(key)
@@ -35,11 +38,38 @@ local function releaseAllKeys()
     releaseKey(RIGHT_KEY)
 end
 
+local function clickKey(key)
+    pressKey(key)
+    hs.timer.usleep(math.floor(KEY_HOLD_DURATION * 1000000))
+    releaseKey(key)
+end
+
+local function stopAttackCycle()
+    if attackTimer then
+        attackTimer:stop()
+        attackTimer = nil
+    end
+    releaseKey(ATTACK_KEY)
+end
+
+local startAttackCycle
+
+startAttackCycle = function()
+    if not running or moving then return end
+
+    clickKey(ATTACK_KEY)
+    attackTimer = hs.timer.doAfter(ATTACK_INTERVAL, function()
+        attackTimer = nil
+        if not running or moving then return end
+        startAttackCycle()
+    end)
+end
+
 local function faceLeftAndAttack()
     pressKey(LEFT_KEY)
     hs.timer.usleep(math.floor(TURN_KEY_HOLD * 1000000))
     releaseKey(LEFT_KEY)
-    pressKey(ATTACK_KEY)
+    startAttackCycle()
 end
 
 local function stopTimers()
@@ -52,6 +82,8 @@ local function stopTimers()
         movementTimer:stop()
         movementTimer = nil
     end
+
+    stopAttackCycle()
 end
 
 -- ===== Scheduled movement =====
@@ -59,6 +91,7 @@ local function startMovement()
     if not running or moving then return end
 
     moving = true
+    stopAttackCycle()
     releaseAllKeys()
 
     -- 停止攻击后等待 1 秒，让攻击后摇结束
