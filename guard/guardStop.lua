@@ -13,7 +13,7 @@ local CHECK_INTERVAL = 0.3          -- 检测间隔（秒）
 local RESUME_AFTER_SEC = 15         -- 暂停后固定等多少秒再恢复（技能持续 10 秒内）
 local DRY_RUN = false               -- true 只提示不按键，先验证识别；确认后改 false
 local PROJECT_DIR = os.getenv("HOME") .. "/github/mapleLuna"
-local MATCHER = PROJECT_DIR .. "/archer/guard/ocr_guard"
+local MATCHER = PROJECT_DIR .. "/guard/ocr_guard"
 local PYTHON = MATCHER
 local shotToggle = false
 
@@ -76,7 +76,7 @@ local function checkGuard()
                 local s2 = tonumber(out2) or 0
                 if s2 >= 0.62 then score = 1.0 end
                 handleScore(score, code, stderr)
-            end, { PROJECT_DIR .. "/archer/guard/match_one.py", shotPath }):start()
+            end, { PROJECT_DIR .. "/guard/match_one.py", shotPath }):start()
             return
         end
         busy = false

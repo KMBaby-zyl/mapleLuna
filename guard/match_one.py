@@ -5,7 +5,7 @@ from pathlib import Path
 
 import cv2
 
-BASE = Path(__file__).resolve().parents[2] / "test"
+BASE = Path(__file__).resolve().parents[1] / "test"
 templates = []
 for name in ["guard_big.png", "guard_small.png", "guard_right.png", "guard_mid.png", "guard_full2.png"]:
     t = cv2.imread(str(BASE / "templates" / name), cv2.IMREAD_GRAYSCALE)

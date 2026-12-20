@@ -4,10 +4,10 @@
 set -u
 cd "$(dirname "$0")/.."
 
-DETECTOR="archer/guard/ocr_guard"
+DETECTOR="guard/ocr_guard"
 if [ ! -x "$DETECTOR" ]; then
   echo "未找到编译好的 $DETECTOR，先编译:"
-  echo "  cd archer/guard && swiftc -O ocr_guard.swift -o ocr_guard"
+  echo "  cd guard && swiftc -O ocr_guard.swift -o ocr_guard"
   exit 1
 fi
 
@@ -19,7 +19,7 @@ check() {
   if awk "BEGIN{exit !($score < 0.75)}"; then
     py="$HOME/Library/Application Support/GuardDetector/venv/bin/python"
     if [ -x "$py" ]; then
-      s2=$("$py" archer/guard/match_one.py "$file")
+      s2=$("$py" guard/match_one.py "$file")
       awk "BEGIN{exit !($s2 >= 0.62)}" && score=1.000
     fi
   fi
