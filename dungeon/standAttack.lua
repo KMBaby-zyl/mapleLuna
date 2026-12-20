@@ -7,7 +7,7 @@ local ATTACK_KEY = "q"
 local LEFT_KEY = "left"
 local RIGHT_KEY = "right"
 
-local MOVE_INTERVAL = 90
+local MOVE_INTERVAL = 75
 local RIGHT_MOVE_DURATION = 2
 local LEFT_MOVE_DURATION = 2
 local ATTACK_END_DELAY = 1

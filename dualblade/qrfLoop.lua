@@ -2,7 +2,7 @@
 -- 开局：R -> D -> 起跳 F -> 按住 Q
 -- 之后按住 Q 输出 -> 每 3 秒松开再按住
 -- 每 20 秒按一次 R（前间隔 1 秒，按住 0.6 秒）
--- 每 90 秒按一次 F（前间隔 1 秒，按住 0.6 秒；JUMP_BEFORE_F 为真时先丢 D 再起跳放 F）
+-- 每 90 秒按一次 F（前间隔 1 秒，按住 0.2 秒；JUMP_BEFORE_F 为真时先丢 D 再起跳放 F）
 
 -- ===== 配置 =====
 local ATTACK_KEY = "q"
@@ -12,10 +12,11 @@ local D_KEY = "d"
 local JUMP_KEY = "space"
 
 local Q_REFRESH_INTERVAL = 3        -- Q 松开再按住的间隔（秒）
-local R_INTERVAL = 20               -- R 使用间隔（秒）
+local R_INTERVAL = 30               -- R 使用间隔（秒）
 local F_INTERVAL = 90               -- F 使用间隔（秒）
 local SKILL_PRE_DELAY = 1           -- 按其他技能前的间隔（秒）
-local SKILL_HOLD = 0.6              -- R / F 按住时长（秒）
+local R_HOLD = 0.6                  -- R 按住时长（秒）
+local F_HOLD = 0.2                  -- F 按住时长（秒）
 local D_HOLD = 0.1                  -- D 点按时长（秒）
 local D_TO_JUMP_DELAY = 0.6         -- 使用 D 后到起跳的间隔（秒）
 local JUMP_HOLD = 0.1               -- 空格点按时长（秒）
@@ -91,21 +92,21 @@ local function resumeAttackThen(fn)
     fn()
 end
 
-local function pressSkill(key, onDone)
+local function pressSkill(key, hold, onDone)
     pressKey(key)
-    after(SKILL_HOLD, function()
+    after(hold, function()
         releaseKey(key)
         usingSkill = false
         onDone()
     end)
 end
 
-local function useSkill(key, onDone)
+local function useSkill(key, hold, onDone)
     usingSkill = true
     releaseKey(ATTACK_KEY)
 
     after(SKILL_PRE_DELAY, function()
-        pressSkill(key, onDone)
+        pressSkill(key, hold, onDone)
     end)
 end
 
@@ -119,13 +120,13 @@ local function useF(onDone)
             after(D_TO_JUMP_DELAY, function()
                 clickKey(JUMP_KEY, JUMP_HOLD)
                 after(JUMP_TO_F_DELAY, function()
-                    pressSkill(F_KEY, onDone)
+                    pressSkill(F_KEY, F_HOLD, onDone)
                 end)
             end)
             return
         end
 
-        pressSkill(F_KEY, onDone)
+        pressSkill(F_KEY, F_HOLD, onDone)
     end)
 end
 
@@ -151,7 +152,7 @@ scheduleNext = function()
 
         if now >= nextRAt then
             nextRAt = nextRAt + R_INTERVAL
-            useSkill(R_KEY, function()
+            useSkill(R_KEY, R_HOLD, function()
                 resumeAttackThen(scheduleNext)
             end)
             return
@@ -182,7 +183,7 @@ local function start()
 
     releaseAllKeys()
     -- 开局顺序：R -> (D -> 起跳 F) -> 按住 Q，再进入循环（R 与 F 之间不恢复 Q）
-    useSkill(R_KEY, function()
+    useSkill(R_KEY, R_HOLD, function()
         nextRAt = wall() + R_INTERVAL
         useF(function()
             nextFAt = wall() + F_INTERVAL

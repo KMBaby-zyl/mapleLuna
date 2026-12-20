@@ -5,7 +5,7 @@
 -- 循环
 
 -- ===== 配置 =====
-local ATTACK_KEY = "q"
+local ATTACK_KEY = "a"
 local LEFT_KEY = "left"
 local RIGHT_KEY = "right"
 
